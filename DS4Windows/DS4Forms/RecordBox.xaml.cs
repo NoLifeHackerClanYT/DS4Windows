@@ -112,7 +112,7 @@ namespace DS4WinWPF.DS4Forms
         private void MacroSteps_CollectionChanged(object sender,
             System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            RefreshEditorSummary();
+            if (!recordBoxVM.Recording) RefreshEditorSummary();
             if (recordBoxVM.Recording && e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
             {
                 Dispatcher.BeginInvoke((Action)(() =>
@@ -181,6 +181,20 @@ namespace DS4WinWPF.DS4Forms
             {
                 FinishInlineEdit();
                 recordingBefore = EditorValues();
+                int[] selected = EditorSelection();
+                if (replaceRecordingSelection.IsChecked == true && selected.Length > 0)
+                {
+                    if (selected[selected.Length - 1] - selected[0] + 1 != selected.Length)
+                    {
+                        System.Windows.MessageBox.Show("Select one contiguous range to replace.");
+                        recordingBefore = null;
+                        return;
+                    }
+                    int start = selected[0];
+                    var values = recordingBefore.ToList();
+                    values.RemoveRange(start, selected.Length);
+                    RebuildEditor(values.ToArray(), start < values.Count ? new[] { start } : new int[0]);
+                }
             }
             bool recording = recordBoxVM.Recording = !recordBoxVM.Recording;
             if (recording)
@@ -211,7 +225,6 @@ namespace DS4WinWPF.DS4Forms
             else
             {
                 DS4Windows.Program.rootHub.recordingMacro = false;
-                recordBoxVM.AppendIndex = -1;
                 ds4.Stop();
                 recordBtn.Content = "Record";
                 mouseButtonsPanel.Visibility = Visibility.Hidden;
@@ -235,6 +248,19 @@ namespace DS4WinWPF.DS4Forms
                     ChangeRumbleAction();
                 }
 
+                // Close any inputs still held in the recorded segment, before leaving its insertion point.
+                foreach (int code in recordBoxVM.KeysdownMap.Keys.ToArray())
+                {
+                    if (code >= 1 && code < 300)
+                    {
+                        string name;
+                        if (code <= 255) name = KeyInterop.KeyFromVirtualKey(code).ToString();
+                        else if (!DS4Windows.MacroParser.macroInputNames.TryGetValue(code, out name)) continue;
+                        recordBoxVM.AddMacroStep(new DS4Windows.MacroStep(code, name,
+                            DS4Windows.MacroStep.StepType.ActUp, code <= 255 ? DS4Windows.MacroStep.StepOutput.Key : DS4Windows.MacroStep.StepOutput.Button), true);
+                    }
+                }
+                recordBoxVM.AppendIndex = -1;
                 Enable_Controls(true);
                 RememberEditorChange(recordingBefore);
                 recordingBefore = null;
@@ -708,8 +734,13 @@ namespace DS4WinWPF.DS4Forms
             if (editorSummary == null || recordBoxVM == null || editorUpdating)
                 return;
             int[] values = EditorValues();
-            long duration = values.Where(value => value >= 300 && value < 1000000)
-                .Sum(value => (long)value - 300);
+            long duration = 0;
+            foreach (var item in recordBoxVM.MacroSteps)
+            {
+                item.TimeLabel = duration.ToString() + " ms";
+                int code = item.Step.Value;
+                if (code >= 300 && code < 1000000) duration += code - 300;
+            }
             var held = new HashSet<int>();
             foreach (int value in values.Where(value => value >= 0 && value < 300))
             {
@@ -746,6 +777,7 @@ namespace DS4WinWPF.DS4Forms
             }
             finally { editorUpdating = false; }
             RefreshEditorSummary();
+            recordBtn.Content = macroListBox.SelectedItem is MacroStepItem selectedItem ? "Record Before " + selectedItem.Step.Name : "Record";
         }
 
         private void ApplyEditor(int[] values, int[] selection)
@@ -900,6 +932,74 @@ namespace DS4WinWPF.DS4Forms
             for (int index = 0; index < values.Length; index++)
                 if (inputs.Contains(values[index])) values[index] = target;
             ApplyEditor(values, selected);
+        }
+
+
+        private System.Windows.Point editorDragOrigin;
+        private ListBoxItem editorDragItem;
+        private int[] editorDragSelection;
+
+        private ListBoxItem EditorItemAt(object source)
+        {
+            var element = source as DependencyObject;
+            return element == null ? null : ItemsControl.ContainerFromElement(macroListBox, element) as ListBoxItem;
+        }
+
+        private void EditorList_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            editorDragItem = null;
+            editorDragSelection = null;
+            if (recordBoxVM == null || recordBoxVM.Recording || recordBoxVM.EditMacroIndex >= 0 ||
+                Keyboard.Modifiers != ModifierKeys.None) return;
+            editorDragItem = EditorItemAt(e.OriginalSource);
+            if (editorDragItem == null) return;
+            editorDragOrigin = e.GetPosition(macroListBox);
+            if (editorDragItem.IsSelected) editorDragSelection = EditorSelection();
+        }
+
+        private void EditorList_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (editorDragItem == null || e.LeftButton != MouseButtonState.Pressed ||
+                recordBoxVM.Recording || recordBoxVM.EditMacroIndex >= 0) return;
+            var point = e.GetPosition(macroListBox);
+            if (Math.Abs(point.X - editorDragOrigin.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(point.Y - editorDragOrigin.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            int[] selected = editorDragSelection ?? EditorSelection();
+            editorDragItem = null;
+            editorDragSelection = null;
+            if (selected.Length == 0) return;
+            var data = new DataObject("DS4Windows.MacroEditor.InternalMove", selected);
+            DragDrop.DoDragDrop(macroListBox, data, DragDropEffects.Move);
+        }
+
+        private void EditorList_DragOver(object sender, DragEventArgs e)
+        {
+            e.Effects = !recordBoxVM.Recording && e.Data.GetDataPresent("DS4Windows.MacroEditor.InternalMove")
+                ? DragDropEffects.Move : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void EditorList_Drop(object sender, DragEventArgs e)
+        {
+            e.Handled = true;
+            if (recordBoxVM.Recording || !e.Data.GetDataPresent("DS4Windows.MacroEditor.InternalMove")) return;
+            var selected = e.Data.GetData("DS4Windows.MacroEditor.InternalMove") as int[];
+            int[] values = EditorValues();
+            if (selected == null || selected.Length == 0 || selected.Any(index => index < 0 || index >= values.Length)) return;
+            var item = EditorItemAt(e.OriginalSource);
+            int insertion = values.Length;
+            if (item != null)
+            {
+                insertion = macroListBox.ItemContainerGenerator.IndexFromContainer(item);
+                if (insertion < 0) return;
+                if (e.GetPosition(item).Y >= item.ActualHeight / 2) insertion++;
+            }
+            var indices = new HashSet<int>(selected);
+            int[] moving = selected.Distinct().OrderBy(index => index).Select(index => values[index]).ToArray();
+            var remaining = values.Where((value, index) => !indices.Contains(index)).ToList();
+            insertion -= indices.Count(index => index < insertion);
+            remaining.InsertRange(insertion, moving);
+            ApplyEditor(remaining.ToArray(), Enumerable.Range(insertion, moving.Length).ToArray());
         }
 
         private void EditorList_KeyDown(object sender, KeyEventArgs e)

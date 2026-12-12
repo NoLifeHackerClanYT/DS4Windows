@@ -434,8 +434,20 @@ namespace DS4WinWPF.DS4Forms.ViewModels
         }
     }
 
-    public class MacroStepItem
+    public class MacroStepItem : System.ComponentModel.INotifyPropertyChanged
     {
+        private string timeLabel = string.Empty;
+        public string TimeLabel
+        {
+            get { return timeLabel; }
+            set
+            {
+                if (timeLabel == value) return;
+                timeLabel = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(TimeLabel)));
+            }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
         private static string[] imageSources = new string[]
         {
             $"{Global.RESOURCES_PREFIX}/{(string)App.Current.FindResource("KeyDownImg")}",

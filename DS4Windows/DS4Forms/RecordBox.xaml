@@ -14,6 +14,7 @@
     <UserControl.Resources>
         <DataTemplate x:Key="DisplayTemplate">
             <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding TimeLabel}" Width="82" Margin="0,0,6,0" />
                 <Image Source="{Binding Image}" Height="16" Width="16" Margin="0,0,8,0" />
                 <TextBlock Text="{Binding Step.Name}" />
             </StackPanel>
@@ -113,9 +114,12 @@
                     <Button Content="Set waits" Click="EditorSetWaits_Click" Margin="2" ToolTip="Change all selected waits" />
                     <Button Content="Replace input" Click="EditorReplace_Click" Margin="2" ToolTip="Replace all occurrences of the selected input(s), keeping press/release pairs" />
                 </WrapPanel>
+                <CheckBox x:Name="replaceRecordingSelection" Content="Replace selected range when recording" Margin="4" ToolTip="Otherwise recording is inserted before the selected step" />
                 <TextBlock x:Name="editorSummary" TextWrapping="Wrap" Margin="4" />
             </StackPanel>
-            <ListBox x:Name="macroListBox" SelectionMode="Extended" PreviewKeyDown="EditorList_KeyDown" ItemsSource="{Binding MacroSteps}" SelectedIndex="{Binding MacroStepIndex}"
+            <ListBox x:Name="macroListBox" SelectionMode="Extended" PreviewKeyDown="EditorList_KeyDown"
+                     AllowDrop="True" PreviewMouseLeftButtonDown="EditorList_MouseDown" PreviewMouseMove="EditorList_MouseMove"
+                     DragOver="EditorList_DragOver" Drop="EditorList_Drop" ItemsSource="{Binding MacroSteps}" SelectedIndex="{Binding MacroStepIndex}"
                      ItemTemplate="{StaticResource DisplayTemplate}" MouseDoubleClick="MacroListBox_MouseDoubleClick"
                      LostFocus="MacroListBox_LostFocus">
             </ListBox>
