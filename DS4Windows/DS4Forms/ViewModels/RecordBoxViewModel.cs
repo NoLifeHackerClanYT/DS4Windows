@@ -293,7 +293,7 @@ namespace DS4WinWPF.DS4Forms.ViewModels
         {
             if (recordDelays && macroSteps.Count > 0 && !ignoreDelay)
             {
-                int elapsed = (int)sw.ElapsedMilliseconds + 300;
+                int elapsed = (int)Math.Min(999699L, sw.ElapsedMilliseconds) + 300;
                 MacroStep waitstep = new MacroStep(elapsed, $"Wait {elapsed - 300}ms",
                     MacroStep.StepType.Wait, MacroStep.StepOutput.None);
                 MacroStepItem waititem = new MacroStepItem(waitstep);
@@ -381,19 +381,24 @@ namespace DS4WinWPF.DS4Forms.ViewModels
             }
         }
 
+        public void ResetRecordingInputs()
+        {
+            ds4InputMap.Clear();
+        }
+
         public void ProcessDS4Tick()
         {
-            if (Program.rootHub.DS4Controllers[0] != null)
+            if (deviceNum >= 0 && deviceNum < ControlService.CURRENT_DS4_CONTROLLER_LIMIT && Program.rootHub.DS4Controllers[deviceNum] != null)
             {
-                DS4Device dev = Program.rootHub.DS4Controllers[0];
+                DS4Device dev = Program.rootHub.DS4Controllers[deviceNum];
                 DS4State cState = dev.getCurrentStateRef();
-                DS4Windows.Mouse tp = Program.rootHub.touchPad[0];
+                DS4Windows.Mouse tp = Program.rootHub.touchPad[deviceNum];
                 for (DS4Controls dc = DS4Controls.LXNeg; dc < DS4Controls.Mute; dc++)
                 {
                     int macroValue = Global.macroDS4Values[dc];
                     ds4InputMap.TryGetValue((int)dc, out bool isdown);
                     keysdownMap.TryGetValue(macroValue, out bool outputExists);
-                    if (!isdown && Mapping.GetBoolMappingExternal(0, dc, cState, null, tp))
+                    if (!isdown && Mapping.GetBoolMappingExternal(deviceNum, dc, cState, null, tp))
                     {
                         MacroStep step = new MacroStep(macroValue, MacroParser.macroInputNames[macroValue],
                                 MacroStep.StepType.ActDown, MacroStep.StepOutput.Button);
@@ -404,7 +409,7 @@ namespace DS4WinWPF.DS4Forms.ViewModels
                             keysdownMap.Add(macroValue, true);
                         }
                     }
-                    else if (isdown && !Mapping.GetBoolMappingExternal(0, dc, cState, null, tp))
+                    else if (isdown && !Mapping.GetBoolMappingExternal(deviceNum, dc, cState, null, tp))
                     {
                         MacroStep step = new MacroStep(macroValue, MacroParser.macroInputNames[macroValue],
                                 MacroStep.StepType.ActUp, MacroStep.StepOutput.Button);
@@ -429,8 +434,20 @@ namespace DS4WinWPF.DS4Forms.ViewModels
         }
     }
 
-    public class MacroStepItem
+    public class MacroStepItem : System.ComponentModel.INotifyPropertyChanged
     {
+        private string timeLabel = string.Empty;
+        public string TimeLabel
+        {
+            get { return timeLabel; }
+            set
+            {
+                if (timeLabel == value) return;
+                timeLabel = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(TimeLabel)));
+            }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
         private static string[] imageSources = new string[]
         {
             $"{Global.RESOURCES_PREFIX}/{(string)App.Current.FindResource("KeyDownImg")}",
@@ -483,9 +500,7 @@ namespace DS4WinWPF.DS4Forms.ViewModels
             {
                 int result = step.Value;
                 result -= 1000000;
-                string temp = result.ToString();
-                result = int.Parse(temp.Substring(0, 3));
-                return result;
+                return result / 1000;
             }
             set
             {
@@ -504,9 +519,7 @@ namespace DS4WinWPF.DS4Forms.ViewModels
             {
                 int result = step.Value;
                 result -= 1000000;
-                string temp = result.ToString();
-                result = int.Parse(temp.Substring(3, 3));
-                return result;
+                return result % 1000;
             }
             set
             {

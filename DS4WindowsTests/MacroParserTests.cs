@@ -59,6 +59,23 @@ namespace DS4WindowsTests
         }
 
         [TestMethod]
+        public void ResetDoesNotDuplicateSteps()
+        {
+            parser.Reset();
+            parser.LoadMacro();
+            Assert.AreEqual(testMacro.Length, parser.MacroSteps.Count);
+        }
+
+        [TestMethod]
+        public void ValidatesLegacyCodeRanges()
+        {
+            foreach (int value in new[] { 1, 255, 256, 261, 286, 300, 999999, 1000000, 1001002, 1255255, 1000000000, 1255255255 })
+                Assert.IsTrue(MacroParser.IsValidCode(value), value.ToString());
+            foreach (int value in new[] { -1, 0, 289, 299, 1000256, 1256000, 999999999, 1000000256, int.MaxValue })
+                Assert.IsFalse(MacroParser.IsValidCode(value), value.ToString());
+        }
+
+        [TestMethod]
         public void CheckStepTypes()
         {
             List<MacroStep> steps = parser.MacroSteps;
