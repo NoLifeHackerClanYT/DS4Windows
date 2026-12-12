@@ -1,0 +1,27 @@
+name: Advanced Macro Editor Preview
+on:
+  push:
+    branches:
+      - feature/advanced-macro-editor
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish Windows x64
+        run: dotnet publish .\DS4Windows\DS4WinWPF.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained false -o .\preview\DS4Windows
+      - name: Run macro parser tests
+        run: dotnet test .\DS4WindowsTests\DS4WindowsTests.csproj -c Release -p:Platform=x64 --filter FullyQualifiedName~MacroParserTests
+      - name: Upload Windows x64 preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: DS4Windows-AdvancedMacroEditor-win-x64
+          path: preview/
+          if-no-files-found: error
+          retention-days: 30
