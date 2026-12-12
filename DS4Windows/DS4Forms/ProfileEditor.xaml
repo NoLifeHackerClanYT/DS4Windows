@@ -19,7 +19,7 @@
         <local:ResourcePaths x:Key="resourcesPaths" />
     </UserControl.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Style="{DynamicResource ModernCard}" Margin="0,0,0,10" Padding="8">
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,0,0,1" Margin="0,0,0,10" Padding="0,0,0,8">
         <WrapPanel Orientation="Horizontal">
             <TextBlock Text="{lex:BLoc Profile, StringFormat='{}{0}:'}" VerticalAlignment="Center" Margin="0,0,8,0"/>
             <TextBox x:Name="profileNameTxt" Text="" Width="160" VerticalContentAlignment="Center" />

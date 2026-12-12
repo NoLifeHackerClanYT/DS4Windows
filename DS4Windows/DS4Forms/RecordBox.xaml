@@ -33,7 +33,7 @@
         <local:RecordBoxResourcePaths x:Key="resourcePaths" />
     </UserControl.Resources>
     <DockPanel Margin="12">
-        <Border DockPanel.Dock="Right" Width="230" Style="{DynamicResource ModernCard}" Margin="10,0,0,0">
+        <Border DockPanel.Dock="Right" Width="230" BorderBrush="{DynamicResource BorderColor}" BorderThickness="1,0,0,0" Padding="12,0,0,0" Margin="12,0,0,0">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <DockPanel LastChildFill="False">
             <StackPanel DockPanel.Dock="Top">
@@ -98,7 +98,7 @@
                 <TextBlock Text="Advanced Macro Editor" FontSize="23" FontWeight="SemiBold"/>
                 <TextBlock Text="{lex:Loc RecordBox.UseActionToRecord}" Foreground="{DynamicResource ModernMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
             </StackPanel>
-            <Border DockPanel.Dock="Top" Style="{DynamicResource ModernCard}" Padding="8" Margin="0,0,0,8">
+            <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderColor}" BorderThickness="0,0,0,1" Padding="0,0,0,8" Margin="0,0,0,8">
             <StackPanel x:Name="advancedTools">
                 <TextBlock Text="Sequence tools" Style="{DynamicResource ModernSectionTitle}" Margin="2,0,0,5"/>
                 <WrapPanel>
@@ -125,14 +125,12 @@
                 <TextBlock x:Name="editorSummary" TextWrapping="Wrap" Margin="4" />
             </StackPanel>
             </Border>
-            <Border Style="{DynamicResource ModernCard}" Padding="3">
-            <ListBox BorderThickness="0" Background="{DynamicResource ModernSurface}" ItemContainerStyle="{DynamicResource ModernListItem}" x:Name="macroListBox" SelectionMode="Extended" PreviewKeyDown="EditorList_KeyDown"
+            <ListBox BorderThickness="0" Background="Transparent" ItemContainerStyle="{DynamicResource ModernListItem}" x:Name="macroListBox" SelectionMode="Extended" PreviewKeyDown="EditorList_KeyDown"
                      AllowDrop="True" PreviewMouseLeftButtonDown="EditorList_MouseDown" PreviewMouseMove="EditorList_MouseMove"
                      DragOver="EditorList_DragOver" Drop="EditorList_Drop" ItemsSource="{Binding MacroSteps}" SelectedIndex="{Binding MacroStepIndex}"
                      ItemTemplate="{StaticResource DisplayTemplate}" MouseDoubleClick="MacroListBox_MouseDoubleClick"
                      LostFocus="MacroListBox_LostFocus">
             </ListBox>
-            </Border>
         </DockPanel>
     </DockPanel>
 </UserControl>
