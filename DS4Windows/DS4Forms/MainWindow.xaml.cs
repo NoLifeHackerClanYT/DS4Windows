@@ -51,7 +51,7 @@ namespace DS4WinWPF.DS4Forms
     [System.Security.SuppressUnmanagedCodeSecurity]
     public partial class MainWindow : Window
     {
-        private const int DEFAULT_PROFILE_EDITOR_WIDTH = 1000;
+        private const int DEFAULT_PROFILE_EDITOR_WIDTH = 1190;
         private const int DEFAULT_PROFILE_EDITOR_HEIGHT = 650;
 
         private const int POWER_RESUME = 7;

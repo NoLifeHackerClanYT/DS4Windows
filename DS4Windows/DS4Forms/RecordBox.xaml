@@ -14,7 +14,7 @@
     <UserControl.Resources>
         <DataTemplate x:Key="DisplayTemplate">
             <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{Binding TimeLabel}" Width="82" Margin="0,0,6,0" />
+                <TextBlock Foreground="{DynamicResource ModernMuted}" Text="{Binding TimeLabel}" Width="82" Margin="0,0,6,0" />
                 <Image Source="{Binding Image}" Height="16" Width="16" Margin="0,0,8,0" />
                 <TextBlock Text="{Binding Step.Name}" />
             </StackPanel>
@@ -32,15 +32,18 @@
 
         <local:RecordBoxResourcePaths x:Key="resourcePaths" />
     </UserControl.Resources>
-    <DockPanel Margin="4">
-        <DockPanel DockPanel.Dock="Right" Width="200" LastChildFill="False" Margin="4,0">
+    <DockPanel Margin="12">
+        <Border DockPanel.Dock="Right" Width="230" Style="{DynamicResource ModernCard}" Margin="10,0,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <DockPanel LastChildFill="False">
             <StackPanel DockPanel.Dock="Top">
+                <TextBlock Text="Macro settings" Style="{DynamicResource ModernSectionTitle}" Margin="0,0,0,10"/>
                 <UniformGrid Rows="1">
-                    <Button x:Name="saveBtn" Content="{lex:Loc Save}" Click="SaveBtn_Click" Margin="0,0,5,0" />
+                    <Button Style="{DynamicResource ModernPrimaryButton}" x:Name="saveBtn" Content="{lex:Loc Save}" Click="SaveBtn_Click" Margin="0,0,5,0" />
                     <Button x:Name="cancelBtn" Content="{lex:Loc Cancel}" Click="CancelBtn_Click" Margin="5,0,0,0" />
                 </UniformGrid>
 
-                <Button x:Name="recordBtn" Content="{lex:Loc RecordText}" Margin="0,10,0,0" Click="RecordBtn_Click" />
+                <Button Padding="8,7" x:Name="recordBtn" Content="{lex:Loc RecordText}" Margin="0,10,0,0" Click="RecordBtn_Click" />
 
                 <UniformGrid Rows="1" Columns="2" FirstColumn="1" Margin="0,10,0,0">
                     <Button x:Name="clearStepsBtn" Content="{lex:Loc Clear}" Margin="5,00,0,0" Click="ClearStepsBtn_Click" />
@@ -61,7 +64,7 @@
                 <Button x:Name="addWaitTimeBtn" Content="{lex:Loc RecordBox.InsertWait}" Margin="0,10,5,0" Click="AddWaitTimeBtn_Click" />
 
                 <CheckBox x:Name="recordDelaysCk" Content="{lex:Loc RecordBox.RecordDelays}" HorizontalAlignment="Center" IsChecked="{Binding RecordDelays}" Margin="0,10,0,0" />
-                <TextBlock Text="{lex:Loc RecordBox.DoubleClickWaitEdit}" Margin="0,10,0,0" />
+                <TextBlock Text="{lex:Loc RecordBox.DoubleClickWaitEdit}" TextWrapping="Wrap" Foreground="{DynamicResource ModernMuted}" Margin="0,10,0,0" />
                 <ComboBox x:Name="macroModeCombo" SelectedIndex="{Binding MacroModeIndex,FallbackValue=0}" Margin="0,10,0,0">
                     <ComboBoxItem Content="{lex:Loc RecordBox.PlayOnce}" />
                     <ComboBoxItem Content="{lex:Loc RecordBox.RepeatWhileHeld}" />
@@ -88,12 +91,16 @@
                 </StackPanel>
             </StackPanel>
         </DockPanel>
+        </ScrollViewer>
+        </Border>
         <DockPanel x:Name="leftSideDockPanel" DockPanel.Dock="Left">
-            <DockPanel DockPanel.Dock="Top">
-                <Label Content="{lex:Loc RecordBox.MacroOrder}" />
-                <Label Content="{lex:Loc RecordBox.UseActionToRecord}" DockPanel.Dock="Right" HorizontalAlignment="Right" />
-            </DockPanel>
-            <StackPanel x:Name="advancedTools" DockPanel.Dock="Top" Margin="0,0,0,6">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <TextBlock Text="Advanced Macro Editor" FontSize="23" FontWeight="SemiBold"/>
+                <TextBlock Text="{lex:Loc RecordBox.UseActionToRecord}" Foreground="{DynamicResource ModernMuted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+            </StackPanel>
+            <Border DockPanel.Dock="Top" Style="{DynamicResource ModernCard}" Padding="8" Margin="0,0,0,8">
+            <StackPanel x:Name="advancedTools">
+                <TextBlock Text="Sequence tools" Style="{DynamicResource ModernSectionTitle}" Margin="2,0,0,5"/>
                 <WrapPanel>
                     <Button Content="Undo" Click="EditorUndo_Click" Margin="2" ToolTip="Undo (Ctrl+Z)" />
                     <Button Content="Redo" Click="EditorRedo_Click" Margin="2" ToolTip="Redo (Ctrl+Y)" />
@@ -117,12 +124,15 @@
                 <CheckBox x:Name="replaceRecordingSelection" Content="Replace selected range when recording" Margin="4" ToolTip="Otherwise recording is inserted before the selected step" />
                 <TextBlock x:Name="editorSummary" TextWrapping="Wrap" Margin="4" />
             </StackPanel>
-            <ListBox x:Name="macroListBox" SelectionMode="Extended" PreviewKeyDown="EditorList_KeyDown"
+            </Border>
+            <Border Style="{DynamicResource ModernCard}" Padding="3">
+            <ListBox BorderThickness="0" Background="{DynamicResource ModernSurface}" ItemContainerStyle="{DynamicResource ModernListItem}" x:Name="macroListBox" SelectionMode="Extended" PreviewKeyDown="EditorList_KeyDown"
                      AllowDrop="True" PreviewMouseLeftButtonDown="EditorList_MouseDown" PreviewMouseMove="EditorList_MouseMove"
                      DragOver="EditorList_DragOver" Drop="EditorList_Drop" ItemsSource="{Binding MacroSteps}" SelectedIndex="{Binding MacroStepIndex}"
                      ItemTemplate="{StaticResource DisplayTemplate}" MouseDoubleClick="MacroListBox_MouseDoubleClick"
                      LostFocus="MacroListBox_LostFocus">
             </ListBox>
+            </Border>
         </DockPanel>
     </DockPanel>
 </UserControl>
