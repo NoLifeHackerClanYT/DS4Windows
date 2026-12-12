@@ -30,7 +30,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
-using NonFormTimer = System.Timers.Timer;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Xceed.Wpf.Toolkit;
 using DS4WinWPF.DS4Forms.ViewModels;
@@ -52,7 +52,7 @@ namespace DS4WinWPF.DS4Forms
         public event EventHandler Cancel;
 
         private ColorPickerWindow colorDialog;
-        private NonFormTimer ds4 = new NonFormTimer();
+        private readonly DispatcherTimer ds4 = new DispatcherTimer();
 
         public RecordBox(int deviceNum, DS4Windows.DS4ControlSettings controlSettings, bool shift, bool showscan = true, bool repeatable = true)
         {
@@ -67,14 +67,15 @@ namespace DS4WinWPF.DS4Forms
                 useScanCode.Visibility = Visibility.Collapsed;
             }
 
-            ds4.Enabled = false;
-            ds4.Elapsed += Ds4_Tick;
-            ds4.Interval = 10;
+            ds4.IsEnabled = false;
+            ds4.Tick += Ds4_Tick;
+            ds4.Interval = TimeSpan.FromMilliseconds(10);
             DataContext = recordBoxVM;
             SetupLateEvents();
+            InitializeAdvancedEditor();
         }
 
-        private void Ds4_Tick(object sender, System.Timers.ElapsedEventArgs e)
+        private void Ds4_Tick(object sender, EventArgs e)
         {
             ds4.Stop();
 
@@ -98,20 +99,21 @@ namespace DS4WinWPF.DS4Forms
         {
             recordBoxVM.RevertControlsSettings();
             ds4.Stop();
-            ds4.Elapsed -= Ds4_Tick;
+            ds4.Tick -= Ds4_Tick;
         }
 
         private void RecordBox_Save(object sender, EventArgs e)
         {
             recordBoxVM.RevertControlsSettings();
             ds4.Stop();
-            ds4.Elapsed -= Ds4_Tick;
+            ds4.Tick -= Ds4_Tick;
         }
 
         private void MacroSteps_CollectionChanged(object sender,
             System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
+            RefreshEditorSummary();
+            if (recordBoxVM.Recording && e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add)
             {
                 Dispatcher.BeginInvoke((Action)(() =>
                 {
@@ -126,9 +128,9 @@ namespace DS4WinWPF.DS4Forms
 
         private void MacroListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!recordBoxVM.Recording)
+            if (!recordBoxVM.Recording && !editorUpdating)
             {
-                if (recordBoxVM.MacroStepIndex >= 0)
+                if (recordBoxVM.MacroStepIndex >= 0 && recordBoxVM.MacroStepIndex < recordBoxVM.MacroSteps.Count)
                 {
                     MacroStepItem item = recordBoxVM.MacroSteps[recordBoxVM.MacroStepIndex];
                     recordBtn.Content = $"Record Before {item.Step.Name}";
@@ -142,6 +144,7 @@ namespace DS4WinWPF.DS4Forms
                 {
                     UpdateDataRevertTemplate();
                 }
+                RefreshEditorSummary();
             }
         }
 
@@ -174,6 +177,11 @@ namespace DS4WinWPF.DS4Forms
 
         private void RecordBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (!recordBoxVM.Recording)
+            {
+                FinishInlineEdit();
+                recordingBefore = EditorValues();
+            }
             bool recording = recordBoxVM.Recording = !recordBoxVM.Recording;
             if (recording)
             {
@@ -228,6 +236,11 @@ namespace DS4WinWPF.DS4Forms
                 }
 
                 Enable_Controls(true);
+                RememberEditorChange(recordingBefore);
+                recordingBefore = null;
+                recordBoxVM.KeysdownMap.Clear();
+                recordBoxVM.ResetRecordingInputs();
+                RebuildEditor(EditorValues(), new int[0]);
             }
 
             recordBoxVM.EditMacroIndex = -1;
@@ -242,14 +255,15 @@ namespace DS4WinWPF.DS4Forms
         {
             if (!recordBoxVM.Recording)
             {
-                recordBoxVM.MacroStepIndex = -1;
-                recordBoxVM.MacroSteps.Clear();
+                FinishInlineEdit();
+                ApplyEditor(new int[0], new int[0]);
             }
         }
 
         private void Enable_Controls(bool on)
         {
             macroListBox.IsEnabled = on;
+            advancedTools.IsEnabled = on;
             recordDelaysCk.IsEnabled = on;
             saveBtn.IsEnabled = on;
             cancelBtn.IsEnabled = on;
@@ -350,11 +364,7 @@ namespace DS4WinWPF.DS4Forms
                 //Console.WriteLine(e.Key);
                 //Console.WriteLine(e.SystemKey);
             }
-            else if (e.Key == Key.Delete && recordBoxVM.MacroStepIndex >= 0)
-            {
-                recordBoxVM.MacroSteps.RemoveAt(recordBoxVM.MacroStepIndex);
-                e.Handled = true;
-            }
+
         }
 
         private void UserControl_KeyUp(object sender, KeyEventArgs e)
@@ -390,8 +400,10 @@ namespace DS4WinWPF.DS4Forms
 
         private void MacroListBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (recordBoxVM.MacroStepIndex >= 0)
+            if (recordBoxVM.MacroStepIndex >= 0 && macroListBox.SelectedItems.Count == 1)
             {
+                FinishInlineEdit();
+                inlineBefore = EditorValues();
                 MacroStepItem item = recordBoxVM.MacroSteps[recordBoxVM.MacroStepIndex];
                 if (item.Step.ActType == DS4Windows.MacroStep.StepType.Wait)
                 {
@@ -423,6 +435,9 @@ namespace DS4WinWPF.DS4Forms
                     colorDialog.ShowDialog();
                     recordBoxVM.EndForcedColor();
                     item.UpdateLightbarValue(colorDialog.colorPicker.SelectedColor.GetValueOrDefault());
+                    RememberEditorChange(inlineBefore);
+                    inlineBefore = null;
+                    RefreshEditorSummary();
 
                     FocusNavigationDirection focusDirection = FocusNavigationDirection.Next;
                     TraversalRequest request = new TraversalRequest(focusDirection);
@@ -447,7 +462,19 @@ namespace DS4WinWPF.DS4Forms
         {
             ListBoxItem lbitem = macroListBox.ItemContainerGenerator.ContainerFromIndex(recordBoxVM.EditMacroIndex)
                         as ListBoxItem;
+            if (lbitem == null || recordBoxVM.EditMacroIndex >= recordBoxVM.MacroSteps.Count)
+            {
+                recordBoxVM.EditMacroIndex = -1;
+                inlineBefore = null;
+                return;
+            }
             ContentPresenter contentPresenter = UtilMethods.FindVisualChild<ContentPresenter>(lbitem);
+            if (contentPresenter == null)
+            {
+                recordBoxVM.EditMacroIndex = -1;
+                inlineBefore = null;
+                return;
+            }
             DataTemplate oldDataTemplate = contentPresenter.ContentTemplate;
 
             MacroStepItem item = recordBoxVM.MacroSteps[recordBoxVM.EditMacroIndex];
@@ -476,6 +503,9 @@ namespace DS4WinWPF.DS4Forms
 
             lbitem.ContentTemplate = this.FindResource("DisplayTemplate") as DataTemplate;
             recordBoxVM.EditMacroIndex = -1;
+            RememberEditorChange(inlineBefore);
+            inlineBefore = null;
+            RefreshEditorSummary();
         }
 
         private void CycleProgPresetMenuItem_Click(object sender, RoutedEventArgs e)
@@ -483,10 +513,8 @@ namespace DS4WinWPF.DS4Forms
             // Reset selected index of macro list before removing item source
             macroListBox.SelectedIndex = -1;
 
-            macroListBox.ItemsSource = null;
-            recordBoxVM.MacroSteps.Clear();
-            recordBoxVM.WriteCycleProgramsPreset();
-            macroListBox.ItemsSource = recordBoxVM.MacroSteps;
+            FinishInlineEdit();
+            ApplyEditor(new int[] {18, 9, 9, 18, 1300}, new int[0]);
         }
 
         private void LoadPresetFromFileMenuItem_Click(object sender, RoutedEventArgs e)
@@ -494,7 +522,7 @@ namespace DS4WinWPF.DS4Forms
             // Reset selected index of macro list before removing item source
             macroListBox.SelectedIndex = -1;
 
-            macroListBox.ItemsSource = null;
+            FinishInlineEdit();
             OpenFileDialog dialog = new OpenFileDialog();
             dialog.AddExtension = true;
             dialog.DefaultExt = ".txt";
@@ -503,25 +531,28 @@ namespace DS4WinWPF.DS4Forms
             dialog.InitialDirectory = $"{DS4Windows.Global.appdatapath}\\Macros";
             if (dialog.ShowDialog() == true)
             {
-                recordBoxVM.MacroSteps.Clear();
-                recordBoxVM.LoadPresetFromFile(dialog.FileName);
+                try
+                {
+                    string[] parts = System.IO.File.ReadAllText(dialog.FileName).Split('/');
+                    int[] values = parts.Select(part => int.Parse(part)).ToArray();
+                    if (values.Any(value => !DS4Windows.MacroParser.IsValidCode(value)))
+                        throw new FormatException("Invalid macro code.");
+                    ApplyEditor(values, new int[0]);
+                }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is FormatException || ex is OverflowException)
+                {
+                    System.Windows.MessageBox.Show("Could not import macro: " + ex.Message);
+                }
             }
 
-            macroListBox.ItemsSource = recordBoxVM.MacroSteps;
         }
 
         private void WaitIUD_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter)
             {
-                IntegerUpDown integerUpDown = sender as IntegerUpDown;
-                BindingExpression bindExp = integerUpDown.GetBindingExpression(IntegerUpDown.ValueProperty);
-                bindExp.UpdateSource();
-
-                ListBoxItem lbitem = macroListBox.ItemContainerGenerator.ContainerFromIndex(recordBoxVM.EditMacroIndex)
-                        as ListBoxItem;
-                lbitem.ContentTemplate = this.FindResource("DisplayTemplate") as DataTemplate;
-                recordBoxVM.EditMacroIndex = -1;
+                FinishInlineEdit();
+                e.Handled = true;
             }
         }
 
@@ -623,12 +654,272 @@ namespace DS4WinWPF.DS4Forms
 
         private void AddWaitTimeBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (recordBoxVM.MacroStepIndex >= 0)
+            InsertEditor(new int[] { 400 }, true);
+        }
+
+        // Editing works on the legacy codes. Reparse after structural edits so displayed
+        // down/up states always agree with what the playback engine will actually do.
+        private readonly List<int[]> editorUndo = new List<int[]>();
+        private readonly List<int[]> editorRedo = new List<int[]>();
+        private int[] editorClipboard = new int[0];
+        private int[] recordingBefore;
+        private int[] inlineBefore;
+        private bool editorUpdating;
+
+        private void InitializeAdvancedEditor()
+        {
+            var inputs = new List<KeyValuePair<int, string>>();
+            foreach (var pair in DS4Windows.MacroParser.macroInputNames.OrderBy(pair => pair.Key))
             {
-                DS4Windows.MacroStep step = new DS4Windows.MacroStep(400, "Wait 100ms",
-                            DS4Windows.MacroStep.StepType.Wait, DS4Windows.MacroStep.StepOutput.None);
-                recordBoxVM.InsertMacroStep(recordBoxVM.MacroStepIndex, step);
+                if (DS4Windows.MacroParser.IsValidCode(pair.Key))
+                    inputs.Add(pair);
             }
+            for (int code = 1; code <= 255; code++)
+            {
+                Key key = KeyInterop.KeyFromVirtualKey(code);
+                if (key != Key.None && KeyInterop.VirtualKeyFromKey(key) == code)
+                    inputs.Add(new KeyValuePair<int, string>(code, key.ToString()));
+            }
+            editorInput.ItemsSource = inputs;
+            editorInput.SelectedIndex = 0;
+            RefreshEditorSummary();
+        }
+
+        private int[] EditorValues()
+        {
+            return recordBoxVM.MacroSteps.Select(item => item.Step.Value).ToArray();
+        }
+
+        private int[] EditorSelection()
+        {
+            return macroListBox.SelectedItems.Cast<MacroStepItem>()
+                .Select(item => recordBoxVM.MacroSteps.IndexOf(item))
+                .Where(index => index >= 0).OrderBy(index => index).ToArray();
+        }
+
+        private void FinishInlineEdit()
+        {
+            if (recordBoxVM.EditMacroIndex >= 0)
+                UpdateDataRevertTemplate();
+        }
+
+        private void RefreshEditorSummary()
+        {
+            if (editorSummary == null || recordBoxVM == null || editorUpdating)
+                return;
+            int[] values = EditorValues();
+            long duration = values.Where(value => value >= 300 && value < 1000000)
+                .Sum(value => (long)value - 300);
+            var held = new HashSet<int>();
+            foreach (int value in values.Where(value => value >= 0 && value < 300))
+            {
+                if (!held.Add(value)) held.Remove(value);
+            }
+            editorSummary.Text = string.Format("{0} steps | {1} ms | {2} selected | {3} input(s) held at end",
+                values.Length, duration, macroListBox.SelectedItems.Count, held.Count);
+        }
+
+        private void RememberEditorChange(int[] before)
+        {
+            if (before == null || before.SequenceEqual(EditorValues())) return;
+            editorUndo.Add(before);
+            if (editorUndo.Count > 100) editorUndo.RemoveAt(0);
+            editorRedo.Clear();
+        }
+
+        private void RebuildEditor(int[] values, int[] selection)
+        {
+            var parser = new DS4Windows.MacroParser(values);
+            parser.LoadMacro();
+            editorUpdating = true;
+            try
+            {
+                macroListBox.UnselectAll();
+                recordBoxVM.MacroSteps.Clear();
+                foreach (var step in parser.MacroSteps)
+                    recordBoxVM.MacroSteps.Add(new MacroStepItem(step));
+                foreach (int index in selection)
+                    if (index >= 0 && index < recordBoxVM.MacroSteps.Count)
+                        macroListBox.SelectedItems.Add(recordBoxVM.MacroSteps[index]);
+                if (selection.Length > 0 && selection[0] < recordBoxVM.MacroSteps.Count)
+                    macroListBox.ScrollIntoView(recordBoxVM.MacroSteps[selection[0]]);
+            }
+            finally { editorUpdating = false; }
+            RefreshEditorSummary();
+        }
+
+        private void ApplyEditor(int[] values, int[] selection)
+        {
+            if (recordBoxVM.Recording) return;
+            int[] before = EditorValues();
+            if (before.SequenceEqual(values)) return;
+            RebuildEditor(values, selection);
+            RememberEditorChange(before);
+        }
+
+        private void InsertEditor(int[] insert, bool beforeSelection = false)
+        {
+            if (recordBoxVM.Recording || insert.Length == 0) return;
+            FinishInlineEdit();
+            int[] selected = EditorSelection();
+            var values = EditorValues().ToList();
+            int index = selected.Length == 0 ? values.Count :
+                beforeSelection ? selected[0] : selected[selected.Length - 1] + 1;
+            values.InsertRange(index, insert);
+            ApplyEditor(values.ToArray(), Enumerable.Range(index, insert.Length).ToArray());
+        }
+
+        private void EditorUndo_Click(object sender, RoutedEventArgs e)
+        {
+            FinishInlineEdit();
+            if (recordBoxVM.Recording || editorUndo.Count == 0) return;
+            int last = editorUndo.Count - 1;
+            int[] target = editorUndo[last];
+            editorRedo.Add(EditorValues());
+            editorUndo.RemoveAt(last);
+            RebuildEditor(target, new int[0]);
+        }
+
+        private void EditorRedo_Click(object sender, RoutedEventArgs e)
+        {
+            FinishInlineEdit();
+            if (recordBoxVM.Recording || editorRedo.Count == 0) return;
+            int last = editorRedo.Count - 1;
+            int[] target = editorRedo[last];
+            editorUndo.Add(EditorValues());
+            editorRedo.RemoveAt(last);
+            RebuildEditor(target, new int[0]);
+        }
+
+        private void EditorCopy_Click(object sender, RoutedEventArgs e)
+        {
+            FinishInlineEdit();
+            int[] values = EditorValues();
+            editorClipboard = EditorSelection().Select(index => values[index]).ToArray();
+        }
+
+        private void EditorPaste_Click(object sender, RoutedEventArgs e)
+        {
+            InsertEditor(editorClipboard);
+        }
+
+        private void EditorDuplicate_Click(object sender, RoutedEventArgs e)
+        {
+            FinishInlineEdit();
+            int[] values = EditorValues();
+            InsertEditor(EditorSelection().Select(index => values[index]).ToArray());
+        }
+
+        private void EditorDelete_Click(object sender, RoutedEventArgs e)
+        {
+            FinishInlineEdit();
+            var selected = new HashSet<int>(EditorSelection());
+            if (selected.Count == 0) return;
+            var values = EditorValues().Where((value, index) => !selected.Contains(index)).ToArray();
+            ApplyEditor(values, values.Length == 0 ? new int[0] : new[] { Math.Min(selected.Min(), values.Length - 1) });
+        }
+
+        private void MoveEditor(int direction)
+        {
+            FinishInlineEdit();
+            int[] selected = EditorSelection();
+            int[] values = EditorValues();
+            if (selected.Length == 0 || (direction < 0 && selected[0] == 0) ||
+                (direction > 0 && selected[selected.Length - 1] == values.Length - 1)) return;
+            IEnumerable<int> order = direction < 0 ? selected : selected.Reverse();
+            foreach (int index in order)
+            {
+                int other = index + direction;
+                int temp = values[other];
+                values[other] = values[index];
+                values[index] = temp;
+            }
+            ApplyEditor(values, selected.Select(index => index + direction).ToArray());
+        }
+
+        private void EditorUp_Click(object sender, RoutedEventArgs e) { MoveEditor(-1); }
+        private void EditorDown_Click(object sender, RoutedEventArgs e) { MoveEditor(1); }
+
+        private int EditorWaitCode()
+        {
+            return 300 + Math.Max(0, Math.Min(999699, editorDuration.Value ?? 100));
+        }
+
+        private void EditorWait_Click(object sender, RoutedEventArgs e)
+        {
+            InsertEditor(new[] { EditorWaitCode() });
+        }
+
+        private void EditorEvent_Click(object sender, RoutedEventArgs e)
+        {
+            if (editorInput.SelectedValue is int)
+                InsertEditor(new[] { (int)editorInput.SelectedValue });
+        }
+
+        private void EditorPress_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(editorInput.SelectedValue is int)) return;
+            FinishInlineEdit();
+            int code = (int)editorInput.SelectedValue;
+            int[] selection = EditorSelection();
+            int[] values = EditorValues();
+            int index = selection.Length == 0 ? values.Length : selection[selection.Length - 1] + 1;
+            if (values.Take(index).Count(value => value == code) % 2 != 0)
+            {
+                System.Windows.MessageBox.Show("This input is already held at the insertion point. Release it first or insert a single event.");
+                return;
+            }
+            InsertEditor(new[] { code, EditorWaitCode(), code });
+        }
+
+        private void EditorSetWaits_Click(object sender, RoutedEventArgs e)
+        {
+            FinishInlineEdit();
+            int[] values = EditorValues();
+            int[] selected = EditorSelection();
+            foreach (int index in selected)
+                if (values[index] >= 300 && values[index] < 1000000)
+                    values[index] = EditorWaitCode();
+            ApplyEditor(values, selected);
+        }
+
+        private void EditorReplace_Click(object sender, RoutedEventArgs e)
+        {
+            FinishInlineEdit();
+            if (!(editorInput.SelectedValue is int)) return;
+            int[] values = EditorValues();
+            int[] selected = EditorSelection();
+            var inputs = new HashSet<int>(selected.Select(index => values[index]).Where(value => value < 300 && value >= 0));
+            int target = (int)editorInput.SelectedValue;
+            if (inputs.Count != 1) { System.Windows.MessageBox.Show("Select events of one input to replace throughout the macro."); return; }
+            if (!inputs.Contains(target) && values.Contains(target))
+            {
+                System.Windows.MessageBox.Show("The replacement input is already used in this macro. Choose an unused input to preserve press/release pairs.");
+                return;
+            }
+            for (int index = 0; index < values.Length; index++)
+                if (inputs.Contains(values[index])) values[index] = target;
+            ApplyEditor(values, selected);
+        }
+
+        private void EditorList_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (recordBoxVM.Recording || recordBoxVM.EditMacroIndex >= 0) return;
+            if (Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                switch (e.Key)
+                {
+                    case Key.Z: EditorUndo_Click(sender, e); break;
+                    case Key.Y: EditorRedo_Click(sender, e); break;
+                    case Key.C: EditorCopy_Click(sender, e); break;
+                    case Key.V: EditorPaste_Click(sender, e); break;
+                    case Key.D: EditorDuplicate_Click(sender, e); break;
+                    default: return;
+                }
+            }
+            else if (e.Key == Key.Delete) EditorDelete_Click(sender, e);
+            else return;
+            e.Handled = true;
         }
     }
 

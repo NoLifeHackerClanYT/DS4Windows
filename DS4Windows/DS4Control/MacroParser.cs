@@ -81,6 +81,7 @@ namespace DS4Windows
             }
 
             keydown.Clear();
+            macroSteps.Clear();
             for (int i = 0; i < inputMacro.Length; i++)
             {
                 int value = inputMacro[i];
@@ -189,6 +190,24 @@ namespace DS4Windows
 
             MacroStep step = new MacroStep(value, name, type, outType);
             return step;
+        }
+
+        public static bool IsValidCode(int value)
+        {
+            if (value >= 1 && value <= 255) return true;
+            if (value >= 256 && value <= 286) return macroInputNames.ContainsKey(value);
+            if (value >= 300 && value < 1000000) return true;
+            if (value >= 1000000 && value <= 1255255)
+            {
+                int rumble = value - 1000000;
+                return rumble / 1000 <= 255 && rumble % 1000 <= 255;
+            }
+            if (value >= 1000000000 && value <= 1255255255)
+            {
+                int rgb = value - 1000000000;
+                return rgb / 1000000 <= 255 && rgb / 1000 % 1000 <= 255 && rgb % 1000 <= 255;
+            }
+            return false;
         }
 
         public void Reset()

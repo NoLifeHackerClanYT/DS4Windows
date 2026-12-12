@@ -19,7 +19,7 @@
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="EditTemplate">
-            <xctk:IntegerUpDown x:Name="waitIUD" Value="{Binding DisplayValue,UpdateSourceTrigger=Explicit}"
+            <xctk:IntegerUpDown x:Name="waitIUD" Value="{Binding DisplayValue,UpdateSourceTrigger=Explicit}" Minimum="0" Maximum="999699"
                                 KeyDown="WaitIUD_KeyDown" />
         </DataTemplate>
         <DataTemplate x:Key="EditRumbleTemplate">
@@ -92,7 +92,30 @@
                 <Label Content="{lex:Loc RecordBox.MacroOrder}" />
                 <Label Content="{lex:Loc RecordBox.UseActionToRecord}" DockPanel.Dock="Right" HorizontalAlignment="Right" />
             </DockPanel>
-            <ListBox x:Name="macroListBox" ItemsSource="{Binding MacroSteps}" SelectedIndex="{Binding MacroStepIndex}"
+            <StackPanel x:Name="advancedTools" DockPanel.Dock="Top" Margin="0,0,0,6">
+                <WrapPanel>
+                    <Button Content="Undo" Click="EditorUndo_Click" Margin="2" ToolTip="Undo (Ctrl+Z)" />
+                    <Button Content="Redo" Click="EditorRedo_Click" Margin="2" ToolTip="Redo (Ctrl+Y)" />
+                    <Button Content="Copy" Click="EditorCopy_Click" Margin="2" />
+                    <Button Content="Paste" Click="EditorPaste_Click" Margin="2" />
+                    <Button Content="Duplicate" Click="EditorDuplicate_Click" Margin="2" />
+                    <Button Content="Delete" Click="EditorDelete_Click" Margin="2" />
+                    <Button Content="Move up" Click="EditorUp_Click" Margin="2" />
+                    <Button Content="Move down" Click="EditorDown_Click" Margin="2" />
+                </WrapPanel>
+                <WrapPanel>
+                    <ComboBox x:Name="editorInput" Width="155" Margin="2" DisplayMemberPath="Value" SelectedValuePath="Key" />
+                    <xctk:IntegerUpDown x:Name="editorDuration" Width="85" Minimum="0" Maximum="999699" Value="100" Margin="2" ToolTip="Duration in milliseconds" />
+                    <TextBlock Text="ms" VerticalAlignment="Center" />
+                    <Button Content="Add press" Click="EditorPress_Click" Margin="2" ToolTip="Insert press, delay and release after selection" />
+                    <Button Content="Add event" Click="EditorEvent_Click" Margin="2" ToolTip="Insert a single input toggle" />
+                    <Button Content="Add wait" Click="EditorWait_Click" Margin="2" />
+                    <Button Content="Set waits" Click="EditorSetWaits_Click" Margin="2" ToolTip="Change all selected waits" />
+                    <Button Content="Replace input" Click="EditorReplace_Click" Margin="2" ToolTip="Replace all occurrences of the selected input(s), keeping press/release pairs" />
+                </WrapPanel>
+                <TextBlock x:Name="editorSummary" TextWrapping="Wrap" Margin="4" />
+            </StackPanel>
+            <ListBox x:Name="macroListBox" SelectionMode="Extended" PreviewKeyDown="EditorList_KeyDown" ItemsSource="{Binding MacroSteps}" SelectedIndex="{Binding MacroStepIndex}"
                      ItemTemplate="{StaticResource DisplayTemplate}" MouseDoubleClick="MacroListBox_MouseDoubleClick"
                      LostFocus="MacroListBox_LostFocus">
             </ListBox>
