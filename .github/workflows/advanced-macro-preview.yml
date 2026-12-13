@@ -1,8 +1,9 @@
-name: Advanced Macro Editor Preview
+name: DS4Windows Preview
 on:
   push:
     branches:
       - feature/advanced-macro-editor
+      - feature/modern-ui
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +22,7 @@ jobs:
       - name: Upload Windows x64 preview
         uses: actions/upload-artifact@v4
         with:
-          name: DS4Windows-AdvancedMacroEditor-win-x64
+          name: DS4Windows-${{ github.ref_name == 'feature/modern-ui' && 'ModernUI' || 'AdvancedMacroEditor' }}-win-x64
           path: preview/
           if-no-files-found: error
           retention-days: 30
